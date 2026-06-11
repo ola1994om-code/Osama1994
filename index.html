@@ -1,0 +1,458 @@
+<html><head><title></title></head><body style="background-color:#FFFFFF;color:#000000;">
+<header>لوحة تحكم مكتب عقاري OLA</header>
+
+<div class="container">
+
+  <div class="tabs">
+    <button id="tabPropsBtn" class="active" onclick="showTab('props')">إدارة العقارات</button>
+    <button id="tabRentBtn" onclick="showTab('rents')">حسابات الإيجار</button>
+  </div>
+
+  <!-- تبويب إدارة العقارات -->
+  <div id="tabProps" class="card">
+    <h3>إضافة / تعديل عقار</h3>
+    <div class="row">
+      <div class="col-2">
+        <label>نوع العملية</label>
+        <select id="pType">
+          <option value="sale">للبيع</option>
+          <option value="rent">للإيجار</option>
+        </select>
+      </div>
+      <div class="col-2">
+        <label>تصنيف العقار</label>
+        <select id="pCategory">
+          <option value="شقة">شقة</option>
+          <option value="بيت">بيت</option>
+          <option value="محل">محل</option>
+          <option value="مكتب">مكتب</option>
+          <option value="أرض">أرض</option>
+          <option value="فيلا">فيلا</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="col-2">
+        <label>المدينة</label>
+        <input id="pCity" placeholder="مثال: حمص - طرطوس - دمشق">
+      </div>
+      <div class="col-2">
+        <label>الحي / العنوان التفصيلي</label>
+        <input id="pAddress" placeholder="الحي - قرب المدرسة ...">
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="col-2">
+        <label>عدد الغرف (اختياري)</label>
+        <input id="pRooms" type="number" min="0" placeholder="مثال: 3">
+      </div>
+      <div class="col-2">
+        <label>المساحة بالمتر (اختياري)</label>
+        <input id="pArea" type="number" min="0" placeholder="مثال: 120">
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="col-2">
+        <label>السعر</label>
+        <input id="pPrice" type="number" min="0" placeholder="بالدولار أو ما يعادل">
+      </div>
+      <div class="col-2">
+        <label>اسم الموظف العارض</label>
+        <input id="pAgent" placeholder="اسم الشخص الذي عرض العقار">
+      </div>
+    </div>
+
+    <label>ملاحظات / تفاصيل إضافية</label>
+    <textarea id="pNotes" placeholder="تفاصيل إضافية عن العقار"></textarea>
+
+    <button onclick="saveProperty()">حفظ العقار</button>
+
+    <hr>
+    <h3>قائمة العقارات (مع تسلسل رقمي)</h3>
+    <div id="propsList">لا يوجد عقارات بعد</div>
+  </div>
+
+  <!-- تبويب حسابات الإيجار -->
+  <div id="tabRents" class="card" style="display:none">
+    <h3>إضافة حساب إيجار</h3>
+
+    <label>العقار (حسب الرقم التسلسلي)</label>
+    <select id="rProperty">
+      <option value="">اختر عقاراً...</option>
+    </select>
+
+    <label>اسم المستأجر</label>
+    <input id="rTenant" placeholder="اسم المستأجر">
+
+    <div class="row">
+      <div class="col-2">
+        <label>قيمة الإيجار الشهري</label>
+        <input id="rAmount" type="number" min="0" placeholder="المبلغ">
+      </div>
+      <div class="col-2">
+        <label>تاريخ استحقاق الإيجار القادم</label>
+        <input id="rDue" type="date">
+      </div>
+    </div>
+
+    <label>هاتف المستأجر (اختياري)</label>
+    <input id="rPhone" placeholder="رقم الهاتف">
+
+    <label>ملاحظات</label>
+    <textarea id="rNotes" placeholder="أي معلومات إضافية"></textarea>
+
+    <button onclick="saveRent()">حفظ حساب الإيجار</button>
+
+    <hr>
+    <h3>حسابات الإيجار الحالية</h3>
+    <div id="rentsList">لا يوجد حسابات إيجار بعد</div>
+  </div>
+
+</div>
+
+<script>
+// -------- البيانات في LocalStorage --------
+let props = JSON.parse(localStorage.getItem("ola_properties") || "[]");
+let rents = JSON.parse(localStorage.getItem("ola_rents") || "[]");
+let nextId = parseInt(localStorage.getItem("ola_next_id") || "1");
+
+// تحديث التخزين
+function saveAll(){
+  localStorage.setItem("ola_properties", JSON.stringify(props));
+  localStorage.setItem("ola_rents", JSON.stringify(rents));
+  localStorage.setItem("ola_next_id", String(nextId));
+}
+
+// -------- تبويبات --------
+function showTab(tab){
+  document.getElementById("tabProps").style.display = (tab==="props")?"block":"none";
+  document.getElementById("tabRents").style.display = (tab==="rents")?"block":"none";
+
+  document.getElementById("tabPropsBtn").classList.toggle("active", tab==="props");
+  document.getElementById("tabRentBtn").classList.toggle("active", tab==="rents");
+
+  if(tab==="props") renderProps();
+  if(tab==="rents") { refreshRentPropertyList(); renderRents(); }
+}
+
+// -------- إضافة عقار --------
+function saveProperty(){
+  let type = document.getElementById("pType").value;
+  let category = document.getElementById("pCategory").value;
+  let city = document.getElementById("pCity").value.trim();
+  let address = document.getElementById("pAddress").value.trim();
+  let rooms = document.getElementById("pRooms").value;
+  let area = document.getElementById("pArea").value;
+  let price = document.getElementById("pPrice").value;
+  let agent = document.getElementById("pAgent").value.trim();
+  let notes = document.getElementById("pNotes").value.trim();
+
+  if(!city || !address || !price){
+    alert("المدينة والعنوان والسعر حقول مطلوبة"); return;
+  }
+
+  let prop = {
+    id: Date.now(),
+    code: nextId,                // الرقم التسلسلي
+    type, category, city, address,
+    rooms: rooms?parseInt(rooms):null,
+    area: area?parseFloat(area):null,
+    price: parseFloat(price),
+    agent,
+    notes,
+    date: new Date().toISOString().split("T")[0]
+  };
+  nextId++;
+  props.push(prop);
+  saveAll();
+  clearPropertyForm();
+  renderProps();
+  alert("تم حفظ العقار برقم تسلسلي: " + prop.code);
+}
+
+function clearPropertyForm(){
+  document.getElementById("pCity").value = "";
+  document.getElementById("pAddress").value = "";
+  document.getElementById("pRooms").value = "";
+  document.getElementById("pArea").value = "";
+  document.getElementById("pPrice").value = "";
+  document.getElementById("pAgent").value = "";
+  document.getElementById("pNotes").value = "";
+}
+
+// -------- عرض قائمة العقارات --------
+function renderProps(){
+  let box = document.getElementById("propsList");
+  if(!props.length){ box.innerHTML = "لا يوجد عقارات بعد"; return; }
+
+  let sorted = props.slice().sort((a,b)=>b.code - a.code);
+  let html = "";
+  sorted.forEach(p=>{
+    html += `
+      <div class="card">
+        <b>رقم العقار:</b> ${p.code}  
+        <span class="badge ${p.type==='sale'?'sale':'rent'}">
+          ${p.type==='sale'?'للبيع':'للإيجار'}
+        </span>
+        <br>
+        <b>النوع:</b> ${p.category}<br>
+        <b>الموقع:</b> ${p.city} - ${p.address}<br>
+        <b>السعر:</b> ${p.price} <br>
+        ${p.rooms?("<b>الغرف:</b> "+p.rooms+"<br>"):""}
+        ${p.area?("<b>المساحة:</b> "+p.area+" م²<br>"):""}
+        ${p.agent?("<b>الموظف العارض:</b> "+p.agent+"<br>"):""}
+        <b>تاريخ العرض:</b> ${p.date}<br>
+        ${p.notes?("<b>ملاحظات:</b> "+p.notes+"<br>"):""}
+        <button class="danger small" onclick="deleteProperty(${p.id})">حذف</button>
+      </div>
+    `;
+  });
+  box.innerHTML = html;
+}
+
+function deleteProperty(id){
+  if(!confirm("هل تريد حذف هذا العقار؟")) return;
+  props = props.filter(p=>p.id!==id);
+  // حذف أي حساب إيجار مربوط بنفس الكود
+  rents = rents.filter(r=> !props.find(p=>p.code===r.propertyCode) || r.propertyCode!==id);
+  saveAll();
+  renderProps();
+  refreshRentPropertyList();
+}
+
+// -------- قائمة العقارات داخل حسابات الإيجار --------
+function refreshRentPropertyList(){
+  let sel = document.getElementById("rProperty");
+  sel.innerHTML = '<option value="">اختر عقاراً...</option>';
+  let sorted = props.slice().sort((a,b)=>a.code - b.code);
+  sorted.forEach(p=>{
+    let opt = document.createElement("option");
+    opt.value = p.code;
+    opt.textContent = "رقم " + p.code + " - " + p.city + " - " + p.address;
+    sel.appendChild(opt);
+  });
+}
+
+// -------- إضافة حساب إيجار --------
+function saveRent(){
+  let propCode = parseInt(document.getElementById("rProperty").value);
+  let tenant = document.getElementById("rTenant").value.trim();
+  let amount = document.getElementById("rAmount").value;
+  let due = document.getElementById("rDue").value;
+  let phone = document.getElementById("rPhone").value.trim();
+  let notes = document.getElementById("rNotes").value.trim();
+
+  if(!propCode || !tenant || !amount || !due){
+    alert("العقار، المستأجر، المبلغ، وتاريخ الاستحقاق مطلوبة"); return;
+  }
+
+  let property = props.find(p=>p.code===propCode);
+  if(!property){
+    alert("لم يتم العثور على العقار برقم هذا التسلسل"); return;
+  }
+
+  let rent = {
+    id: Date.now(),
+    propertyCode: propCode,
+    tenant,
+    amount: parseFloat(amount),
+    due,
+    phone,
+    notes
+  };
+  rents.push(rent);
+  saveAll();
+  clearRentForm();
+  renderRents();
+  alert("تم حفظ حساب الإيجار");
+}
+
+function clearRentForm(){
+  document.getElementById("rTenant").value = "";
+  document.getElementById("rAmount").value = "";
+  document.getElementById("rDue").value = "";
+  document.getElementById("rPhone").value = "";
+  document.getElementById("rNotes").value = "";
+}
+
+// -------- عرض حسابات الإيجار --------
+function renderRents(){
+  let box = document.getElementById("rentsList");
+  if(!rents.length){ box.innerHTML = "لا يوجد حسابات إيجار بعد"; return; }
+
+  let today = new Date();
+  let html = "";
+  rents.forEach(r=>{
+    let diffText = "";
+    let badgeClass = "badge-ok";
+    if(r.due){
+      let d = new Date(r.due);
+      let diffDays = Math.round((d - today)/(1000*60*60*24));
+      if(isNaN(diffDays)){
+        diffText = "تاريخ غير معروف";
+      }else if(diffDays < 0){
+        diffText = "متأخر " + Math.abs(diffDays) + " يوم";
+        badgeClass = "badge-late";
+      }else{
+        diffText = "متبقي " + diffDays + " يوم";
+      }
+    }
+
+    let p = props.find(p=>p.code===r.propertyCode);
+    html += `
+      <div class="card">
+        <b>العقار رقم:</b> ${r.propertyCode} ${p?("- "+p.city+" - "+p.address):""}<br>
+        <b>المستأجر:</b> ${r.tenant}<br>
+        <b>الإيجار الشهري:</b> ${r.amount}<br>
+        <b>تاريخ الاستحقاق:</b> ${r.due}
+          <span class="badge ${badgeClass}">${diffText}</span><br>
+        ${r.phone?("<b>هاتف:</b> "+r.phone+"<br>"):""}
+        ${r.notes?("<b>ملاحظات:</b> "+r.notes+"<br>"):""}
+        <button class="small" onclick="markPaid(${r.id})">تم دفع شهر (تحديث الاستحقاق)</button>
+        <button class="danger small" onclick="deleteRent(${r.id})">حذف الحساب</button>
+      </div>
+    `;
+  });
+  box.innerHTML = html;
+}
+
+function markPaid(id){
+  let r = rents.find(x=>x.id===id);
+  if(!r || !r.due){return;}
+  let d = new Date(r.due);
+  d.setMonth(d.getMonth()+1);    // شهر قادم
+  r.due = d.toISOString().split("T")[0];
+  saveAll();
+  renderRents();
+}
+
+function deleteRent(id){
+  if(!confirm("هل تريد حذف حساب الإيجار هذا؟")) return;
+  rents = rents.filter(r=>r.id!==id);
+  saveAll();
+  renderRents();
+}
+
+// -------- تحميل أولي --------
+renderProps();
+refreshRentPropertyList();
+</script><script>
+// تطبيق تصميم OLA الأزرق على كل العناصر
+(function(){
+const css = `
+
+/* RESET */
+*{
+  margin:0;
+  padding:0;
+  box-sizing:border-box;
+  font-family: "Tahoma", Arial, system-ui;
+}
+
+/* خلفية */
+body{
+  background:#f0f4ff !important;
+  direction: rtl;
+}
+
+/* الهيدر الأزرق */
+header{
+  background:#1e64d9 !important;
+  color:white !important;
+  text-align:center !important;
+  padding:18px !important;
+  font-size:22px !important;
+  font-weight:bold !important;
+  border-bottom:4px solid #154ca3 !important;
+}
+
+/* التبويبات */
+.tabs{
+  display:flex;
+  gap:10px;
+  margin:15px 0;
+}
+
+.tabs button{
+  flex:1;
+  padding:12px;
+  border-radius:12px;
+  border:none;
+  background:#1f2937 !important;
+  color:white;
+  font-size:16px;
+}
+
+.tabs button.active{
+  background:#1e64d9 !important;
+}
+
+/* البطاقات */
+.card{
+  background:white !important;
+  padding:15px !important;
+  margin:12px 0 !important;
+  border-radius:16px !important;
+  box-shadow:0 2px 12px #0001 !important;
+}
+
+/* الحقول */
+input, select, textarea{
+  width:100% !important;
+  padding:14px !important;
+  margin-bottom:12px !important;
+  font-size:16px !important;
+  border-radius:14px !important;
+  border:1px solid #ccd5e0 !important;
+  background:#f7f9fd !important;
+}
+
+/* مثال داخل المدخل */
+input::placeholder,
+textarea::placeholder{
+  color:#8ea3c2 !important;
+  font-size:14px !important;
+}
+
+/* زر */
+button{
+  width:100% !important;
+  padding:14px !important;
+  border:none !important;
+  border-radius:14px !important;
+  background:#1e64d9 !important;
+  color:white !important;
+  font-size:17px !important;
+  font-weight:bold !important;
+  cursor:pointer;
+  margin-top:5px;
+}
+
+button.red{
+  background:#d92f2f !important;
+}
+
+.badge{
+  display:inline-block;
+  padding:4px 10px;
+  border-radius:8px;
+  background:#e5e7eb;
+  font-size:13px;
+}
+
+.badge.sale{background:#daffda !important;}
+.badge.rent{background:#ffe5e5 !important;}
+
+`;
+let style=document.createElement("style");
+style.innerHTML=css;
+document.head.appendChild(style);
+
+})();
+</script>
+
+</body>
+</html>
